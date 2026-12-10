@@ -1,35 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Comentario } from '../entities/comentario_entity.js';
-import { TipoComentario } from '../entities/tipo_comentario_entity.js';
 
 @Injectable()
 export class ComentariosService {
   constructor(
     @InjectRepository(Comentario)
     private readonly comentarioRepo: Repository<Comentario>,
-    @InjectRepository(TipoComentario)
-    private readonly tipoRepo: Repository<TipoComentario>,
   ) {}
 
   async listar() {
-    const principales = await this.comentarioRepo.find({
-      where: { idComentarioPadre: IsNull() },
-      relations: {
-        usuario: true,
-        tipoComentario: true,
-        respuestas: {
-          usuario: true,
-        },
-      },
-      order: {
-        fechaCreacion: 'DESC',
-        respuestas: {
-          fechaCreacion: 'ASC',
-        },
-      },
+    const todos = await this.comentarioRepo.find({
+      relations: { usuario: true, tipoComentario: true },
+      order: { fechaCreacion: 'ASC' },
     });
+
+    const principales = todos
+      .filter((c) => c.idComentarioPadre === null)
+      .reverse();
 
     return principales.map((c) => ({
       idComentario: c.idComentario,
@@ -37,12 +26,14 @@ export class ComentariosService {
       categoria: c.tipoComentario?.nombre || 'Estrategia',
       contenido: c.contenido,
       fechaCreacion: c.fechaCreacion,
-      respuestas: (c.respuestas || []).map((r) => ({
-        idComentario: r.idComentario,
-        autor: r.usuario?.nombreUsuario || 'Comandante',
-        contenido: r.contenido,
-        fechaCreacion: r.fechaCreacion,
-      })),
+      respuestas: todos
+        .filter((r) => r.idComentarioPadre === c.idComentario)
+        .map((r) => ({
+          idComentario: r.idComentario,
+          autor: r.usuario?.nombreUsuario || 'Comandante',
+          contenido: r.contenido,
+          fechaCreacion: r.fechaCreacion,
+        })),
     }));
   }
 
